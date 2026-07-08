@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Analysis History</title>
+<style>
+  body {
+    font-family: system-ui, sans-serif;
+    max-width: 700px;
+    margin: 40px auto;
+    padding: 0 20px;
+    color: #222;
+  }
+  h1 { font-size: 1.5rem; }
+  a { color: #1a73e8; }
+  .green  { color: #1a7f37; }
+  .orange { color: #b8860b; }
+  .red    { color: #c62828; }
+  #empty-message { display: none; font-style: italic; color: #555; }
+  #history-list { list-style: none; padding: 0; }
+  #history-list li {
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    padding: 12px;
+    margin-bottom: 8px;
+    cursor: pointer;
+  }
+  #history-list li:hover { background: #f5f5f5; }
+  #history-list small { color: #555; }
+  #detail { display: none; margin-top: 20px; }
+  #back-btn { margin-bottom: 16px; }
+  #score {
+    font-size: 2.5rem;
+    font-weight: bold;
+    text-align: center;
+    margin-bottom: 10px;
+  }
+  #summary { font-size: 1.1rem; margin-bottom: 20px; }
+  section { margin-bottom: 20px; }
+  section h3 { margin-bottom: 6px; }
+  #matched-skills li { color: #1a7f37; }
+  #missing-skills li { color: #c62828; }
+</style>
+</head>
+<body>
+
+<p><a href="/">&larr; Back to analyzer</a></p>
+<h1>Analysis History</h1>
+
+<div id="empty-message">No analyses yet. Run an analysis first.</div>
+<ul id="history-list"></ul>
+
+<div id="detail">
+  <button id="back-btn" type="button">&larr; Back to list</button>
+  <h2 id="detail-title"></h2>
+  <div id="score"></div>
+  <p id="summary"></p>
+
+  <section>
+    <h3>Matched Skills</h3>
+    <ul id="matched-skills"></ul>
+  </section>
+
+  <section>
+    <h3>Missing Skills</h3>
+    <ul id="missing-skills"></ul>
+  </section>
+
+  <section>
+    <h3>Strengths</h3>
+    <ul id="strengths"></ul>
+  </section>
+
+  <section>
+    <h3>Gaps</h3>
+    <ul id="gaps"></ul>
+  </section>
+
+  <section>
+    <h3>Application Tips</h3>
+    <ol id="application-tips"></ol>
+  </section>
+</div>
+
+<script>
+const historyList = document.getElementById("history-list");
+const emptyMessage = document.getElementById("empty-message");
+const detail = document.getElementById("detail");
+const backBtn = document.getElementById("back-btn");
+
+function scoreColorClass(score) {
+  if (score >= 70) return "green";
+  if (score >= 40) return "orange";
+  return "red";
+}
+
+function fillList(id, items) {
+  const el = document.getElementById(id);
+  el.innerHTML = "";
+  (items || []).forEach(item => {
+    const li = document.createElement("li");
+    li.textContent = item;
+    el.appendChild(li);
+  });
+}
+
+async function loadHistory() {
+  const response = await fetch("/history");
+  const items = await response.json();
+
+  if (items.length === 0) {
+    emptyMessage.style.display = "block";
+    return;
+  }
+
+  historyList.innerHTML = "";
+  items.forEach(item => {
+    const li = document.createElement("li");
+    li.innerHTML = `<strong class="${scoreColorClass(item.match_score)}">${item.match_score}% Match</strong> &mdash; ${item.job_title}<br><small>${item.analyzed_at} &middot; Top missing: ${item.top_missing_skill || "None"}</small>`;
+    li.addEventListener("click", () => showDetail(item.id));
+    historyList.appendChild(li);
+  });
+}
+
+async function showDetail(id) {
+  const response = await fetch(`/history/${id}`);
+  const data = await response.json();
+
+  document.getElementById("detail-title").textContent = data.job_title;
+
+  const scoreEl = document.getElementById("score");
+  scoreEl.textContent = `${data.match_score}% Match`;
+  scoreEl.className = scoreColorClass(data.match_score);
+
+  document.getElementById("summary").textContent = data.summary;
+
+  fillList("matched-skills", data.matched_skills);
+  fillList("missing-skills", data.missing_skills);
+  fillList("strengths", data.strengths);
+  fillList("gaps", data.gaps);
+  fillList("application-tips", data.application_tips);
+
+  historyList.style.display = "none";
+  emptyMessage.style.display = "none";
+  detail.style.display = "block";
+}
+
+backBtn.addEventListener("click", () => {
+  detail.style.display = "none";
+  historyList.style.display = "block";
+});
+
+loadHistory();
+</script>
+
+</body>
+</html>

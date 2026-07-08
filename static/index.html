@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Job Description Analyzer</title>
+<style>
+  body {
+    font-family: system-ui, sans-serif;
+    max-width: 700px;
+    margin: 40px auto;
+    padding: 0 20px;
+    color: #222;
+  }
+  h1 { font-size: 1.5rem; }
+  textarea, input[type="file"] {
+    width: 100%;
+    box-sizing: border-box;
+    font-family: inherit;
+    font-size: 1rem;
+    margin-bottom: 12px;
+  }
+  textarea { height: 160px; padding: 8px; }
+  button {
+    padding: 10px 20px;
+    font-size: 1rem;
+    cursor: pointer;
+  }
+  #loading { display: none; margin-top: 16px; font-style: italic; color: #555; }
+  #error { display: none; margin-top: 16px; color: #b00020; font-weight: bold; }
+  #results { display: none; margin-top: 30px; }
+  #score {
+    font-size: 2.5rem;
+    font-weight: bold;
+    text-align: center;
+    margin-bottom: 10px;
+  }
+  .green  { color: #1a7f37; }
+  .orange { color: #b8860b; }
+  .red    { color: #c62828; }
+  #summary { font-size: 1.1rem; margin-bottom: 20px; }
+  section { margin-bottom: 20px; }
+  section h3 { margin-bottom: 6px; }
+  #matched-skills li { color: #1a7f37; }
+  #missing-skills li { color: #c62828; }
+  #cover-letter-section { margin-top: 20px; }
+  #cover-letter-loading { display: none; margin-top: 12px; font-style: italic; color: #555; }
+  #cover-letter-error { display: none; margin-top: 12px; color: #b00020; font-weight: bold; }
+  #cover-letter-result { display: none; margin-top: 16px; }
+  #cover-letter-text {
+    white-space: pre-wrap;
+    background: #fff;
+    border: 1px solid #ccc;
+    padding: 16px;
+    border-radius: 4px;
+  }
+  #copy-cover-letter-btn { margin-top: 10px; }
+</style>
+</head>
+<body>
+
+<h1>Job Description Analyzer</h1>
+
+<p><a href="/history.html">View History</a></p>
+
+<form id="analyze-form">
+  <label for="job-description">Job description</label>
+  <textarea id="job-description" placeholder="Paste the job description here..." required></textarea>
+
+  <label for="resume">Resume (PDF)</label>
+  <input type="file" id="resume" accept="application/pdf" required>
+
+  <button type="submit">Analyze</button>
+</form>
+
+<div id="loading">Analyzing your resume against the job description... this can take up to 15 seconds.</div>
+<div id="error"></div>
+
+<div id="results">
+  <div id="score"></div>
+  <p id="summary"></p>
+
+  <section>
+    <h3>Matched Skills</h3>
+    <ul id="matched-skills"></ul>
+  </section>
+
+  <section>
+    <h3>Missing Skills</h3>
+    <ul id="missing-skills"></ul>
+  </section>
+
+  <section>
+    <h3>Strengths</h3>
+    <ul id="strengths"></ul>
+  </section>
+
+  <section>
+    <h3>Gaps</h3>
+    <ul id="gaps"></ul>
+  </section>
+
+  <section>
+    <h3>Application Tips</h3>
+    <ol id="application-tips"></ol>
+  </section>
+
+  <div id="cover-letter-section">
+    <button id="generate-cover-letter-btn" type="button">Generate Cover Letter</button>
+    <div id="cover-letter-loading">Writing your cover letter... this can take up to 15 seconds.</div>
+    <div id="cover-letter-error"></div>
+    <div id="cover-letter-result">
+      <div id="cover-letter-text"></div>
+      <button id="copy-cover-letter-btn" type="button">Copy to clipboard</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const form = document.getElementById("analyze-form");
+const loading = document.getElementById("loading");
+const errorBox = document.getElementById("error");
+const results = document.getElementById("results");
+
+const generateCoverLetterBtn = document.getElementById("generate-cover-letter-btn");
+const coverLetterLoading = document.getElementById("cover-letter-loading");
+const coverLetterError = document.getElementById("cover-letter-error");
+const coverLetterResult = document.getElementById("cover-letter-result");
+const coverLetterText = document.getElementById("cover-letter-text");
+const copyCoverLetterBtn = document.getElementById("copy-cover-letter-btn");
+
+let currentJobDescription = "";
+let currentResumeText = "";
+let currentMatchAnalysis = null;
+
+function fillList(id, items) {
+  const el = document.getElementById(id);
+  el.innerHTML = "";
+  (items || []).forEach(item => {
+    const li = document.createElement("li");
+    li.textContent = item;
+    el.appendChild(li);
+  });
+}
+
+function scoreColorClass(score) {
+  if (score >= 70) return "green";
+  if (score >= 40) return "orange";
+  return "red";
+}
+
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  errorBox.style.display = "none";
+  results.style.display = "none";
+  loading.style.display = "block";
+
+  const jobDescription = document.getElementById("job-description").value;
+  const resumeFile = document.getElementById("resume").files[0];
+
+  const formData = new FormData();
+  formData.append("job_description", jobDescription);
+  formData.append("resume", resumeFile);
+
+  try {
+    const response = await fetch("/analyze", {
+      method: "POST",
+      body: formData,
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.detail || "Something went wrong.");
+    }
+
+    const scoreEl = document.getElementById("score");
+    scoreEl.textContent = `${data.match_score}% Match`;
+    scoreEl.className = scoreColorClass(data.match_score);
+
+    document.getElementById("summary").textContent = data.summary;
+
+    fillList("matched-skills", data.matched_skills);
+    fillList("missing-skills", data.missing_skills);
+    fillList("strengths", data.strengths);
+    fillList("gaps", data.gaps);
+    fillList("application-tips", data.application_tips);
+
+    currentJobDescription = jobDescription;
+    currentResumeText = data.resume_text;
+    currentMatchAnalysis = data;
+
+    coverLetterResult.style.display = "none";
+    coverLetterError.style.display = "none";
+
+    results.style.display = "block";
+  } catch (err) {
+    errorBox.textContent = err.message;
+    errorBox.style.display = "block";
+  } finally {
+    loading.style.display = "none";
+  }
+});
+
+generateCoverLetterBtn.addEventListener("click", async () => {
+  coverLetterError.style.display = "none";
+  coverLetterResult.style.display = "none";
+  coverLetterLoading.style.display = "block";
+
+  try {
+    const response = await fetch("/cover-letter", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        job_description: currentJobDescription,
+        resume_text: currentResumeText,
+        match_analysis: currentMatchAnalysis,
+      }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.detail || "Something went wrong.");
+    }
+
+    coverLetterText.textContent = data.cover_letter;
+    coverLetterResult.style.display = "block";
+  } catch (err) {
+    coverLetterError.textContent = err.message;
+    coverLetterError.style.display = "block";
+  } finally {
+    coverLetterLoading.style.display = "none";
+  }
+});
+
+copyCoverLetterBtn.addEventListener("click", async () => {
+  await navigator.clipboard.writeText(coverLetterText.textContent);
+  const originalLabel = copyCoverLetterBtn.textContent;
+  copyCoverLetterBtn.textContent = "Copied!";
+  setTimeout(() => {
+    copyCoverLetterBtn.textContent = originalLabel;
+  }, 1500);
+});
+</script>
+
+</body>
+</html>
